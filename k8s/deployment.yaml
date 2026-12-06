@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliance-api
+  namespace: compliance
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: compliance-api
+  template:
+    metadata:
+      labels:
+        app: compliance-api
+    spec:
+      serviceAccountName: compliance-ksa
+      containers:
+        - name: api
+          image: us-central1-docker.pkg.dev/compliance-demo-2676/compliance-repo/compliance-api:latest
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          env:
+            - name: GCP_PROJECT
+              value: compliance-demo-2676
+            - name: GCP_REGION
+              value: us-central1
+            - name: GCS_BUCKET
+              value: compliance-demo-2676-uploads
+            - name: DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-secrets
+                  key: db-dsn
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: compliance-secrets
+                  key: gemini-api-key
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: /secrets/gcp-sa.json
+          volumeMounts:
+            - name: sa-key
+              mountPath: /secrets
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.1
+          args:
+            - --structured-logs
+            - --port=5432
+            - compliance-demo-2676:us-central1:compliance-db
+          env:
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: /secrets/gcp-sa.json
+          volumeMounts:
+            - name: sa-key
+              mountPath: /secrets
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 2
+      volumes:
+        - name: sa-key
+          secret:
+            secretName: compliance-secrets
+            items:
+              - key: gcp-sa.json
+                path: gcp-sa.json

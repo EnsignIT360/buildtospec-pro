@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker — buildtospec.pro</title>
+<style>
+  :root {
+    --ink:#222222; --muted:#6b7280; --accent:#ff5a5f; --accent2:#ff8a5c;
+    --card:#ffffff; --bg:#faf8f5; --border:#e6dfd7; --soft:#fff5f5;
+  }
+  * { box-sizing:border-box; font-family:"Inter",system-ui,Segoe UI,Roboto,sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.5; }
+  .nav { display:flex; justify-content:space-between; align-items:center; padding:12px 5vw; background:rgba(255,255,255,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:20; }
+  .logo { font-weight:800; font-size:19px; letter-spacing:-.4px; }
+  .logo span { color:var(--accent); }
+  .nav-right { display:flex; align-items:center; gap:14px; }
+  .nav a { color:var(--muted); text-decoration:none; font-size:13px; font-weight:600; }
+
+  /* Toast / live AI status banner */
+  .toast { position:fixed; bottom:20px; right:20px; z-index:50; background:#1e293b; color:#fff; padding:12px 18px; border-radius:14px; font-size:13px; font-weight:600; box-shadow:0 18px 40px rgba(15,23,42,.25); display:none; align-items:center; gap:10px; max-width:min(380px, calc(100vw - 32px)); }
+  .toast.show { display:flex; }
+  .toast.err { background:#b91c1c; }
+
+  .workspace { max-width:1240px; margin:22px auto 60px; padding:0 16px; display:grid; grid-template-columns:340px 1fr; gap:20px; align-items:start; }
+  @media (max-width:920px){ .workspace { grid-template-columns:1fr; } }
+
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:20px; box-shadow:0 6px 22px -12px rgba(34,34,34,.08); }
+  .panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+  .panel-head h2 { margin:0; font-size:17px; display:flex; align-items:center; gap:9px; }
+  .badge-num { width:26px; height:26px; border-radius:50%; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; font-size:13px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+
+  /* AI-first capture boxes */
+  .ai-box {
+    background:linear-gradient(135deg,#fff5f5 0%,#fffaf2 100%);
+    border:1.5px dashed rgba(255,90,95,.5);
+    border-radius:16px;
+    padding:16px;
+    margin-bottom:14px;
+  }
+  .ai-tag { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--accent); margin-bottom:6px; }
+  .ai-box p { margin:0 0 12px; font-size:13px; color:#4b4744; }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
+
+  button, .btn-like {
+    background:var(--accent); color:#fff; border:0; padding:10px 15px; min-height:42px;
+    border-radius:11px; cursor:pointer; font-size:13.5px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center; gap:7px; transition:.18s;
+  }
+  button:hover { background:#e0484d; transform:translateY(-1px); }
+  button:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+  button.alt { background:#fff; color:var(--ink); border:1px solid #d6cfc7; }
+  button.alt:hover { background:#f8f5f1; }
+  button.sm { min-height:34px; padding:6px 12px; font-size:12.5px; border-radius:9px; }
+  .grow { flex:1; }
+
+  /* Collapsible manual fallback */
+  details.manual { margin-top:10px; border-top:1px dashed var(--border); padding-top:10px; }
+  details.manual summary { font-size:12.5px; font-weight:600; color:var(--muted); cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px; }
+  details.manual summary::-webkit-details-marker { display:none; }
+  details.manual[open] summary { color:var(--ink); margin-bottom:10px; }
+
+  label { display:block; font-size:11.5px; font-weight:700; color:var(--muted); margin:9px 0 3px; text-transform:uppercase; letter-spacing:.4px; }
+  input, select { width:100%; padding:9px 11px; border:1px solid #d6cfc7; border-radius:10px; font-size:14px; background:#fff; color:var(--ink); }
+  input:focus, select:focus { outline:2px solid #ffc9cb; border-color:var(--accent); }
+  select option:disabled { color:#9ca3af; background:#f3f4f6; }
+
+  /* Scalable clients & rooms lists */
+  .search { margin:10px 0; }
+  .list { display:grid; gap:8px; max-height:420px; overflow:auto; padding-right:2px; }
+  .item {
+    border:1.5px solid var(--border); border-radius:14px; padding:11px 13px; background:#fff;
+    cursor:pointer; transition:.16s; text-align:left; display:flex; justify-content:space-between; align-items:center; gap:10px;
+  }
+  .item:hover { border-color:#f5b5b7; background:#fffafa; }
+  .item.active { border-color:var(--accent); background:#fff4f4; box-shadow:0 6px 18px -10px rgba(255,90,95,.45); }
+  .item-title { font-weight:700; font-size:14px; color:var(--ink); }
+  .item-sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .pill { font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:#f3f4f6; color:#374151; white-space:nowrap; }
+  .pill.coral { background:#ffe9ea; color:#e0484d; }
+  .pill.green { background:#dcfce7; color:#15803d; }
+
+  .main-col { display:grid; gap:18px; }
+  .rooms-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; margin-bottom:14px; }
+  .room-card {
+    border:1.5px solid var(--border); border-radius:15px; padding:13px 14px; background:#fff; cursor:pointer; transition:.16s;
+  }
+  .room-card:hover { border-color:#f5b5b7; transform:translateY(-1px); }
+  .room-card.active { border-color:var(--accent); background:#fff6f6; box-shadow:0 8px 22px -12px rgba(255,90,95,.4); }
+  .room-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px; }
+  .room-name { font-weight:700; font-size:14.5px; }
+
+  .spec-chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 16px; }
+  .chip { background:#f7f4ef; border:1px solid var(--border); border-radius:999px; padding:4px 11px; font-size:12px; font-weight:600; color:#4b4744; }
+
+  /* Before / Current photo capture slots */
+  .photo-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:16px; }
+  @media (max-width:640px){ .photo-grid { grid-template-columns:1fr; } }
+  .photo-slot { border:1.5px dashed #d6cfc7; border-radius:16px; padding:14px; background:#fcfbfa; display:grid; gap:10px; }
+  .photo-slot.ready { border-style:solid; border-color:#86efac; background:#f7fef9; }
+  .photo-head { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:700; }
+  .thumb { width:100%; height:160px; border-radius:11px; background:#efeae3; overflow:hidden; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12.5px; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+
+  /* Visual report */
+  .report-box { border:1px solid var(--border); border-radius:16px; padding:18px; background:#fff; }
+  .score-row { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:10px; }
+  .pct { font-size:36px; font-weight:800; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; line-height:1.1; }
+  .bar-track { height:12px; background:#ffe9ea; border-radius:999px; overflow:hidden; margin-bottom:14px; }
+  .bar-fill { height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:999px; transition:width .4s ease; }
+  .findings { white-space:pre-wrap; font-size:14px; color:#374151; background:#faf8f5; border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:11px; overflow:auto; font-size:12px; max-height:240px; margin:8px 0 0; }
+
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .premium { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#b45309; background:#fef3c7; border:1px solid #fde68a; border-radius:999px; padding:2px 8px; margin-left:6px; }
+  .empty { padding:22px; text-align:center; color:var(--muted); font-size:13.5px; border:1px dashed var(--border); border-radius:14px; }
+
+  /* Live Camera Modal */
+  .modal { position:fixed; inset:0; z-index:60; background:rgba(15,23,42,.72); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; padding:16px; }
+  .modal.open { display:flex; }
+  .modal-card { background:#fff; border-radius:22px; padding:18px; width:min(520px, 100%); box-shadow:0 24px 60px rgba(0,0,0,.35); }
+  .modal-card h3 { margin:0 0 10px; font-size:16px; display:flex; justify-content:space-between; align-items:center; }
+  .cam-wrap { width:100%; aspect-ratio:4/3; background:#0f172a; border-radius:14px; overflow:hidden; margin-bottom:12px; }
+  .cam-wrap video { width:100%; height:100%; object-fit:cover; display:block; }
+
+  @media print {
+    .nav, .sidebar, .ai-box, .photo-grid, details, button, .toast { display:none !important; }
+    .workspace { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <div class="logo">buildtospec<span>.pro</span> <span style="color:var(--muted);font-weight:500;font-size:13px">tracker</span></div>
+  <div class="nav-right">
+    <a href="/">Landing</a>
+    <a href="/logout">Log out</a>
+  </div>
+</nav>
+
+<div class="workspace">
+  <!-- LEFT SIDEBAR: Scalable Multi-Client Intake & Searchable Roster -->
+  <aside class="panel sidebar">
+    <div class="panel-head">
+      <h2><span class="badge-num">1</span> Clients</h2>
+      <span class="pill" id="clientCount">0</span>
+    </div>
+    <p class="sub">Snap a contract, business card, or upload PDFs — AI adds one or many clients automatically.</p>
+
+    <div class="ai-box">
+      <div class="ai-tag">✨ AI Camera &amp; Document Intake</div>
+      <p>Point your camera at an intake sheet or drop multiple PDFs/photos to add clients in seconds.</p>
+      <div class="btn-row">
+        <button class="grow" onclick="openCameraOrFile('client')">📷 Snap with Camera</button>
+        <button class="alt grow" onclick="document.getElementById('clientFiles').click()">📄 Upload PDF / Photos</button>
+      </div>
+      <input type="file" id="clientCamInput" accept="image/*" capture="environment" hidden>
+      <input type="file" id="clientFiles" accept="application/pdf,image/*" multiple hidden>
+
+      <details class="manual">
+        <summary>+ Or add a client manually ▾</summary>
+        <label>Name</label><input id="cName" placeholder="Jane Doe">
+        <label>Email</label><input id="cEmail" placeholder="jane@example.com">
+        <label>Phone</label><input id="cPhone" placeholder="555-123-4567">
+        <label>Address</label><input id="cAddr" placeholder="12 Oak Street">
+        <button class="alt sm" style="margin-top:10px;width:100%" onclick="addClientManual()">Save manual client</button>
+      </details>
+    </div>
+
+    <input class="search" id="clientSearch" placeholder="Search clients by name, address..." oninput="renderClients()">
+    <div class="list" id="clientsList">
+      <div class="empty">No clients yet — snap or upload one above.</div>
+    </div>
+  </aside>
+
+  <!-- RIGHT WORKSPACE: Multi-Room Specs & AI Photo Compliance -->
+  <main class="main-col">
+    <!-- ROOMS FOR SELECTED CLIENT -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2><span class="badge-num">2</span> <span id="activeClientTitle">Select or scan a client</span></h2>
+        <span class="pill coral" id="roomCount">0 rooms</span>
+      </div>
+      <p class="sub" id="activeClientSub">Choose a client on the left, then scan room specs or photos to create one or multiple rooms.</p>
+
+      <div class="ai-box" id="roomAiBox">
+        <div class="ai-tag">✨ AI Camera Room Spec Scanner</div>
+        <p>Snap a spec sheet, handwritten measurements, floorplan, or a photo of the room — Gemini extracts measurements, paint color &amp; specs (even multiple rooms at once).</p>
+        <div class="btn-row">
+          <button onclick="openCameraOrFile('spec')">📷 Scan Room Spec with Camera</button>
+          <button class="alt" onclick="document.getElementById('specFiles').click()">📄 Upload Spec Sheet / Photo</button>
+        </div>
+        <input type="file" id="specCamInput" accept="image/*" capture="environment" hidden>
+        <input type="file" id="specFiles" accept="application/pdf,image/*" multiple hidden>
+
+        <details class="manual">
+          <summary>+ Or enter room measurements &amp; spec manually ▾</summary>
+          <div class="row">
+            <div><label>Room name</label><input id="pName" placeholder="Master Bedroom"></div>
+            <div><label>Room type</label>
+              <select id="pRoom">
+                <option value="bedroom" selected>Bedroom (Free)</option>
+                <option value="kitchen" disabled>Kitchen (Premium)</option>
+                <option value="bathroom" disabled>Bathroom (Premium)</option>
+                <option value="livingroom" disabled>Living room (Premium)</option>
+                <option value="office" disabled>Office (Premium)</option>
+              </select>
+            </div>
+            <div><label>Width (m)</label><input id="pW" type="number" step="0.1" placeholder="3.8"></div>
+            <div><label>Length (m)</label><input id="pL" type="number" step="0.1" placeholder="3.2"></div>
+            <div><label>Height (m)</label><input id="pH" type="number" step="0.1" placeholder="2.4"></div>
+            <div><label>Windows</label><input id="pWin" type="number" placeholder="2"></div>
+            <div><label>Paint color</label><input id="pPaint" placeholder="Warm White"></div>
+            <div><label>Finish spec</label><input id="pSpec" placeholder="Walls painted, trim installed, floor finished"></div>
+          </div>
+          <button class="alt sm" style="margin-top:12px" onclick="createRoomManual()">Add room manually</button>
+        </details>
+      </div>
+
+      <div class="rooms-grid" id="roomsGrid"></div>
+    </section>
+
+    <!-- ACTIVE ROOM: PHOTO COMPLIANCE & VISUAL REPORT -->
+    <section class="panel" id="inspectPanel" style="display:none">
+      <div class="panel-head">
+        <h2><span class="badge-num">3</span> <span id="activeRoomTitle">Room compliance</span></h2>
+        <span class="pill" id="activeRoomStatus">Pending check</span>
+      </div>
+      <div class="spec-chips" id="activeRoomSpecs"></div>
+
+      <div class="photo-grid">
+        <div class="photo-slot" id="slotBefore">
+          <div class="photo-head">
+            <span>Before Photo</span>
+            <span class="pill" id="badgeBefore">Missing</span>
+          </div>
+          <div class="thumb" id="thumbBefore">No before photo yet</div>
+          <div class="btn-row">
+            <button class="sm grow" onclick="openCameraOrFile('before')">📷 Snap Before</button>
+            <button class="alt sm grow" onclick="document.getElementById('beforeFile').click()">📁 Upload</button>
+          </div>
+          <input type="file" id="beforeCamInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="beforeFile" accept="image/*" hidden>
+        </div>
+
+        <div class="photo-slot" id="slotCurrent">
+          <div class="photo-head">
+            <span>Current Photo</span>
+            <span class="pill" id="badgeCurrent">Missing</span>
+          </div>
+          <div class="thumb" id="thumbCurrent">No current photo yet</div>
+          <div class="btn-row">
+            <button class="sm grow" onclick="openCameraOrFile('current')">📷 Snap Current</button>
+            <button class="alt sm grow" onclick="document.getElementById('currentFile').click()">📁 Upload</button>
+          </div>
+          <input type="file" id="currentCamInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="currentFile" accept="image/*" hidden>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:16px">
+        <button id="btnAnalyze" onclick="runAiCheck()">✨ Upload &amp; Run AI Compliance Check</button>
+        <button class="alt" onclick="loadReport(true)">📊 Refresh Client Report</button>
+        <button class="alt" onclick="window.print()">🖨️ Print / Save PDF</button>
+      </div>
+
+      <div class="report-box" id="reportBox" style="display:none">
+        <div class="score-row">
+          <div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">Completion Score</div>
+            <div class="pct" id="reportPct">—</div>
+          </div>
+          <div id="reportMeta" style="font-size:13px;color:var(--muted);text-align:right"></div>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="reportBar" style="width:0%"></div></div>
+        <div class="findings" id="reportFindings">Run an AI compliance check to view spec findings.</div>
+        <details style="margin-top:10px">
+          <summary style="font-size:12px;color:var(--muted);cursor:pointer;font-weight:600">View raw JSON payload</summary>
+          <pre id="output">{}</pre>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Live Camera Modal -->
+<div class="modal" id="camModal" aria-hidden="true">
+  <div class="modal-card">
+    <h3>
+      <span id="camTitle">Camera capture</span>
+      <button class="alt sm" onclick="closeCamera()">Close</button>
+    </h3>
+    <div class="cam-wrap"><video id="camVideo" autoplay playsinline muted></video></div>
+    <div class="btn-row">
+      <button class="grow" onclick="snapCameraFrame()">📷 Capture &amp; Process with AI</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let clients = [];
+let rooms = [];
+let activeClientId = null;
+let activeRoomId = null;
+let pendingPhotos = { before: null, current: null };
+let camStream = null;
+let camTargetMode = null;
+
+function showToast(msg, isErr = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { el.classList.remove('show'); }, 4200);
+}
+
+async function apiJson(url, opts = {}) {
+  const r = await fetch(url, opts);
+  if (r.status === 401) {
+    window.location.href = '/login';
+    throw new Error('Session expired — redirecting to login');
+  }
+  const text = await r.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { detail: text }; }
+  if (!r.ok) throw new Error(data.detail || `Request failed (${r.status})`);
+  return data;
+}
+
+// ---------- Camera / File capture helpers ----------
+async function openCameraOrFile(mode) {
+  camTargetMode = mode;
+  const fallbackMap = {
+    client: 'clientCamInput',
+    spec: 'specCamInput',
+    before: 'beforeCamInput',
+    current: 'currentCamInput',
+  };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById(fallbackMap[mode]).click();
+    return;
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const titles = {
+      client: 'Snap client contract or card',
+      spec: 'Snap room spec sheet or room',
+      before: 'Snap BEFORE photo',
+      current: 'Snap CURRENT photo',
+    };
+    document.getElementById('camTitle').textContent = titles[mode] || 'Camera';
+    const video = document.getElementById('camVideo');
+    video.srcObject = camStream;
+    document.getElementById('camModal').classList.add('open');
+  } catch {
+    document.getElementById(fallbackMap[mode]).click();
+  }
+}
+
+function closeCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  document.getElementById('camModal').classList.remove('open');
+}
+
+function snapCameraFrame() {
+  const video = document.getElementById('camVideo');
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth || 1280;
+  canvas.height = video.videoHeight || 960;
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob((blob) => {
+    const mode = camTargetMode;
+    closeCamera();
+    if (!blob) return;
+    const file = new File([blob], `${mode}-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    handleCapturedFiles(mode, [file]);
+  }, 'image/jpeg', 0.9);
+}
+
+function handleCapturedFiles(mode, fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (mode === 'client') return importClientsBatch(files);
+  if (mode === 'spec') return importRoomSpecsBatch(files);
+  if (mode === 'before' || mode === 'current') return stageRoomPhoto(mode, files[0]);
+}
+
+['clientCamInput', 'clientFiles'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', (e) => {
+    handleCapturedFiles('client', e.target.files);
+    e.target.value = '';
+  });
+});
+['specCamInput', 'specFiles'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', (e) => {
+    handleCapturedFiles('spec', e.target.files);
+    e.target.value = '';
+  });
+});
+['beforeCamInput', 'beforeFile'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', (e) => {
+    handleCapturedFiles('before', e.target.files);
+    e.target.value = '';
+  });
+});
+['currentCamInput', 'currentFile'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', (e) => {
+    handleCapturedFiles('current', e.target.files);
+    e.target.value = '';
+  });
+});
+
+// ---------- Clients ----------
+async function refreshClients(selectClientId = null) {
+  clients = await apiJson('/clients');
+  document.getElementById('clientCount').textContent = clients.length;
+  if (selectClientId != null) {
+    activeClientId = selectClientId;
+  } else if (activeClientId == null && clients.length) {
+    activeClientId = clients[0].id;
+  }
+  renderClients();
+  await refreshRooms();
+}
+
+function renderClients() {
+  const q = (document.getElementById('clientSearch').value || '').toLowerCase().trim();
+  const filtered = clients.filter((c) =>
+    [c.name, c.address, c.email, c.phone].some((v) => (v || '').toLowerCase().includes(q))
+  );
+  const box = document.getElementById('clientsList');
+  if (!filtered.length) {
+    box.innerHTML = `<div class="empty">${clients.length ? 'No matching clients.' : 'No clients yet — snap or upload one above.'}</div>`;
+    return;
+  }
+  box.innerHTML = '';
+  filtered.forEach((c) => {
+    const div = document.createElement('button');
+    div.type = 'button';
+    div.className = 'item' + (c.id === activeClientId ? ' active' : '');
+    const src = c.source === 'camera' ? '📷' : c.source === 'pdf' ? '📄' : '✏️';
+    const sub = [c.address, c.phone || c.email].filter(Boolean).join(' • ') || 'No contact info';
+    div.innerHTML = `
+      <div>
+        <div class="item-title">${escapeHtml(c.name)}</div>
+        <div class="item-sub">${src} ${escapeHtml(sub)}</div>
+      </div>
+      <span class="pill ${c.id === activeClientId ? 'coral' : ''}">${c.room_count || 0} rm</span>
+    `;
+    div.onclick = () => selectClient(c.id);
+    box.appendChild(div);
+  });
+}
+
+async function selectClient(cid) {
+  activeClientId = cid;
+  activeRoomId = null;
+  pendingPhotos = { before: null, current: null };
+  renderClients();
+  await refreshRooms();
+}
+
+async function importClientsBatch(files) {
+  let totalAdded = 0;
+  let lastId = null;
+  for (let i = 0; i < files.length; i++) {
+    showToast(`Scanning client ${i + 1} of ${files.length} with Gemini AI...`);
+    try {
+      const f = new FormData();
+      f.append('file', files[i]);
+      const res = await apiJson('/clients/import', { method: 'POST', body: f });
+      totalAdded += res.count || 1;
+      lastId = res.id;
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+  if (totalAdded > 0) {
+    showToast(`Added ${totalAdded} client${totalAdded > 1 ? 's' : ''} with AI`);
+    await refreshClients(lastId);
+  }
+}
+
+async function addClientManual() {
+  if (!cName.value.trim()) return showToast('Client name is required', true);
+  try {
+    const f = new FormData();
+    [['name', cName.value], ['email', cEmail.value], ['phone', cPhone.value], ['address', cAddr.value]]
+      .forEach(([k, v]) => { if (v.trim()) f.append(k, v.trim()); });
+    const c = await apiJson('/clients', { method: 'POST', body: f });
+    cName.value = cEmail.value = cPhone.value = cAddr.value = '';
+    showToast(`Saved client "${c.name}"`);
+    await refreshClients(c.id);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+// ---------- Rooms ----------
+async function refreshRooms(selectRoomId = null) {
+  const client = clients.find((c) => c.id === activeClientId);
+  const titleEl = document.getElementById('activeClientTitle');
+  const subEl = document.getElementById('activeClientSub');
+  const countEl = document.getElementById('roomCount');
+
+  if (!client) {
+    titleEl.textContent = 'Select or scan a client';
+    subEl.textContent = 'Add a client on the left with Camera or PDF first.';
+    countEl.textContent = '0 rooms';
+    rooms = [];
+    renderRooms();
+    return;
+  }
+
+  titleEl.textContent = client.name;
+  subEl.textContent = [client.address, client.phone, client.email].filter(Boolean).join(' • ') || 'Scan room specs with Camera or Upload to add rooms for this client.';
+  rooms = await apiJson(`/projects?client_id=${client.id}`);
+  countEl.textContent = `${rooms.length} room${rooms.length === 1 ? '' : 's'}`;
+
+  if (selectRoomId != null) {
+    activeRoomId = selectRoomId;
+  } else if (!rooms.some((r) => r.id === activeRoomId)) {
+    activeRoomId = rooms.length ? rooms[0].id : null;
+  }
+  renderRooms();
+}
+
+function renderRooms() {
+  const grid = document.getElementById('roomsGrid');
+  if (!activeClientId) {
+    grid.innerHTML = '';
+    document.getElementById('inspectPanel').style.display = 'none';
+    return;
+  }
+  if (!rooms.length) {
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1">No rooms yet for this client — scan a room spec sheet or room photo above!</div>';
+    document.getElementById('inspectPanel').style.display = 'none';
+    return;
+  }
+  grid.innerHTML = '';
+  rooms.forEach((rm) => {
+    const card = document.createElement('div');
+    card.className = 'room-card' + (rm.id === activeRoomId ? ' active' : '');
+    const m = rm.measurements || {};
+    const dims = [m.width_m, m.length_m, m.height_m].every((x) => x != null)
+      ? `${m.width_m}×${m.length_m}×${m.height_m} m` : 'Dimensions pending';
+    const pct = rm.completion_pct != null ? `${Math.round(rm.completion_pct)}%` : 'Pending';
+    const pctClass = rm.completion_pct != null ? (rm.completion_pct >= 80 ? 'green' : 'coral') : '';
+    card.innerHTML = `
+      <div class="room-top">
+        <div class="room-name">${escapeHtml(rm.name)}</div>
+        <span class="pill ${pctClass}">${pct}</span>
+      </div>
+      <div class="item-sub">${dims}${m.window_count != null ? ` • ${m.window_count} win` : ''}</div>
+      <div class="item-sub">${rm.paint_color ? escapeHtml(rm.paint_color) : 'No paint color'}</div>
+    `;
+    card.onclick = () => {
+      activeRoomId = rm.id;
+      pendingPhotos = { before: null, current: null };
+      renderRooms();
+    };
+    grid.appendChild(card);
+  });
+  renderActiveRoom();
+}
+
+async function importRoomSpecsBatch(files) {
+  if (!activeClientId) return showToast('Select or add a client first', true);
+  let totalCreated = 0;
+  let lastRoomId = null;
+  let skipped = [];
+  let attachedBefore = false;
+  for (let i = 0; i < files.length; i++) {
+    showToast(`Reading room specs (${i + 1}/${files.length}) with Gemini Vision...`);
+    try {
+      const f = new FormData();
+      f.append('client_id', activeClientId);
+      f.append('file', files[i]);
+      const res = await apiJson('/projects/import-spec', { method: 'POST', body: f });
+      totalCreated += res.count || 0;
+      if (res.created && res.created.length) lastRoomId = res.created[res.created.length - 1].id;
+      if (res.skipped_premium && res.skipped_premium.length) skipped.push(...res.skipped_premium);
+      if (res.is_room_photo) attachedBefore = true;
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+  if (totalCreated > 0) {
+    const skipMsg = skipped.length ? ` (${skipped.length} non-bedroom Premium room skipped)` : '';
+    const photoMsg = attachedBefore ? ' + Before photo attached' : '';
+    showToast(`Created ${totalCreated} room${totalCreated > 1 ? 's' : ''} with AI${photoMsg}${skipMsg}`);
+    await refreshClients(activeClientId);
+    if (lastRoomId) {
+      activeRoomId = lastRoomId;
+      renderRooms();
+    }
+  }
+}
+
+async function createRoomManual() {
+  if (!activeClientId) return showToast('Select or add a client first', true);
+  if (!pName.value.trim()) return showToast('Room name is required', true);
+  try {
+    const f = new FormData();
+    [
+      ['client_id', activeClientId], ['room_type', pRoom.value], ['name', pName.value.trim()],
+      ['width_m', pW.value], ['length_m', pL.value], ['height_m', pH.value],
+      ['window_count', pWin.value], ['paint_color', pPaint.value], ['spec', pSpec.value],
+    ].forEach(([k, v]) => { if (v !== '' && v != null) f.append(k, v); });
+    const rm = await apiJson('/projects', { method: 'POST', body: f });
+    pName.value = pW.value = pL.value = pH.value = pWin.value = pPaint.value = pSpec.value = '';
+    showToast(`Added room "${rm.name}"`);
+    await refreshClients(activeClientId);
+    activeRoomId = rm.id;
+    renderRooms();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+// ---------- Active Room Inspection & Report ----------
+function renderActiveRoom() {
+  const rm = rooms.find((r) => r.id === activeRoomId);
+  const panel = document.getElementById('inspectPanel');
+  if (!rm) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  document.getElementById('activeRoomTitle').textContent = rm.name;
+
+  const statusEl = document.getElementById('activeRoomStatus');
+  if (rm.completion_pct != null) {
+    statusEl.textContent = `${Math.round(rm.completion_pct)}% complete`;
+    statusEl.className = 'pill ' + (rm.completion_pct >= 80 ? 'green' : 'coral');
+  } else {
+    statusEl.textContent = 'Ready for photos';
+    statusEl.className = 'pill';
+  }
+
+  const m = rm.measurements || {};
+  const chips = [
+    m.width_m != null ? `Width: ${m.width_m} m` : null,
+    m.length_m != null ? `Length: ${m.length_m} m` : null,
+    m.height_m != null ? `Height: ${m.height_m} m` : null,
+    m.window_count != null ? `Windows: ${m.window_count}` : null,
+    rm.paint_color ? `Paint: ${rm.paint_color}` : null,
+    rm.spec ? `Spec: ${rm.spec}` : null,
+  ].filter(Boolean);
+  document.getElementById('activeRoomSpecs').innerHTML = chips.map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
+
+  renderPhotoSlot('before', rm.id, rm.before_photo_id);
+  renderPhotoSlot('current', rm.id, rm.current_photo_id);
+
+  const reportBox = document.getElementById('reportBox');
+  if (rm.completion_pct != null || rm.findings) {
+    reportBox.style.display = 'block';
+    const pct = rm.completion_pct != null ? Math.round(rm.completion_pct) : 0;
+    document.getElementById('reportPct').textContent = `${pct}%`;
+    document.getElementById('reportBar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    document.getElementById('reportFindings').textContent = rm.findings || 'Analysis completed.';
+    document.getElementById('reportMeta').textContent = `Room #${rm.id} • ${rm.room_type}`;
+    document.getElementById('output').textContent = JSON.stringify(rm, null, 2);
+  } else {
+    reportBox.style.display = 'none';
+  }
+}
+
+function stageRoomPhoto(kind, file) {
+  pendingPhotos[kind] = file;
+  renderPhotoSlot(kind, activeRoomId, null);
+  showToast(`${kind === 'before' ? 'Before' : 'Current'} photo staged — tap Run AI Compliance Check!`);
+}
+
+function renderPhotoSlot(kind, pid, savedPhotoId) {
+  const cap = kind === 'before' ? 'Before' : 'Current';
+  const slot = document.getElementById(`slot${cap}`);
+  const badge = document.getElementById(`badge${cap}`);
+  const thumb = document.getElementById(`thumb${cap}`);
+  const staged = pendingPhotos[kind];
+
+  if (staged) {
+    slot.classList.add('ready');
+    badge.textContent = 'Staged';
+    badge.className = 'pill coral';
+    const url = URL.createObjectURL(staged);
+    thumb.innerHTML = `<img src="${url}" alt="${cap} photo preview">`;
+  } else if (savedPhotoId) {
+    slot.classList.add('ready');
+    badge.textContent = 'Uploaded';
+    badge.className = 'pill green';
+    thumb.innerHTML = `<img src="/projects/${pid}/photos/${savedPhotoId}" alt="${cap} photo">`;
+  } else {
+    slot.classList.remove('ready');
+    badge.textContent = 'Missing';
+    badge.className = 'pill';
+    thumb.textContent = `Snap or upload ${kind} photo`;
+  }
+}
+
+async function runAiCheck() {
+  const rm = rooms.find((r) => r.id === activeRoomId);
+  if (!rm) return;
+  const btn = document.getElementById('btnAnalyze');
+  const origLabel = btn.textContent;
+  btn.disabled = true;
+  try {
+    for (const kind of ['before', 'current']) {
+      if (pendingPhotos[kind]) {
+        btn.textContent = `⏳ Uploading ${kind} photo...`;
+        showToast(`Uploading ${kind} photo...`);
+        const f = new FormData();
+        f.append('file', pendingPhotos[kind]);
+        await apiJson(`/projects/${rm.id}/photos/${kind}`, { method: 'POST', body: f });
+        pendingPhotos[kind] = null;
+      }
+    }
+    btn.textContent = '✨ Gemini Vision inspecting...';
+    showToast('Gemini Vision inspecting room against spec...');
+    const res = await apiJson(`/projects/${rm.id}/analyze`, { method: 'POST' });
+    showToast(`AI check complete: ${Math.round(res.completion_pct)}%`);
+    await refreshRooms(rm.id);
+    await loadReport(false);
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origLabel;
+  }
+}
+
+async function loadReport(notify = true) {
+  const rm = rooms.find((r) => r.id === activeRoomId);
+  if (!rm) return;
+  try {
+    const rep = await apiJson(`/projects/${rm.id}/report`);
+    document.getElementById('reportBox').style.display = 'block';
+    const pct = rep.project.completion_pct != null ? Math.round(rep.project.completion_pct) : 0;
+    document.getElementById('reportPct').textContent = `${pct}%`;
+    document.getElementById('reportBar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    document.getElementById('reportFindings').textContent = rep.project.findings || 'No AI findings yet — run AI check above.';
+    document.getElementById('reportMeta').textContent = `${rep.client.name} • ${rep.project.name}`;
+    document.getElementById('output').textContent = JSON.stringify(rep, null, 2);
+    if (notify) showToast('Client report refreshed');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+refreshClients().catch((err) => showToast(err.message, true));
+</script>
+</body>
+</html>

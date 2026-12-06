@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in — buildtospec.pro</title>
+<style>
+  :root { --ink:#222222; --muted:#717171; --accent:#ff5a5f; }
+  * { box-sizing:border-box; font-family:"Inter",system-ui,Segoe UI,Roboto,sans-serif; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:radial-gradient(800px 400px at 50% -80px, #ffe9ea 0%, #faf8f5 70%); }
+  .box { background:#fff; border:1px solid #e2e8f0; border-radius:20px; padding:36px; width:min(380px, 90vw); box-shadow:0 24px 60px -24px rgba(15,23,42,.25); }
+  .logo { font-weight:800; font-size:22px; text-align:center; margin-bottom:4px; }
+  .logo span { color:var(--accent); }
+  .sub { text-align:center; color:var(--muted); font-size:14px; margin-bottom:24px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+  input { width:100%; padding:11px 12px; border:1px solid #d1d5db; border-radius:10px; font-size:14px; }
+  input:focus { outline:2px solid #ffc9cb; border-color:var(--accent); }
+  button { width:100%; margin-top:20px; background:var(--accent); color:#fff; border:0; padding:12px; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; transition:.2s; }
+  button:hover { background:#e0484d; }
+  .hint { text-align:center; color:var(--muted); font-size:12px; margin-top:16px; }
+  a { color:var(--accent); text-decoration:none; font-size:13px; display:block; text-align:center; margin-top:14px; }
+</style>
+</head>
+<body>
+<form class="box" method="post" action="/login">
+  <div class="logo">buildtospec<span>.pro</span></div>
+  <div class="sub">Contractor compliance tracker</div>
+  <label for="username">Username</label>
+  <input id="username" name="username" autocomplete="username" required>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button type="submit">Log in</button>
+  <div class="hint">Demo credentials: admin / admin123</div>
+  <a href="/">← Back to site</a>
+</form>
+</body>
+</html>

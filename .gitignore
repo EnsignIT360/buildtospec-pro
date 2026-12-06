@@ -1,0 +1,19 @@
+# Secrets & Service Account Keys (NEVER commit)
+k8s/sa-key.json
+*sa-key*.json
+*.pem
+*.key
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Node / Misc
+node_modules/
+.DS_Store
+Thumbs.db

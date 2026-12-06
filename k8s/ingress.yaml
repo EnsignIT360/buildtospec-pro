@@ -1,0 +1,50 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: buildtospec-cert
+  namespace: compliance
+spec:
+  domains:
+    - buildtospec.pro
+    - www.buildtospec.pro
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: buildtospec-frontend
+  namespace: compliance
+spec:
+  redirectToHttps:
+    enabled: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: compliance-ingress
+  namespace: compliance
+  annotations:
+    networking.gke.io/managed-certificates: buildtospec-cert
+    networking.gke.io/v1beta1.FrontendConfig: buildtospec-frontend
+    kubernetes.io/ingress.class: "gce"
+spec:
+  rules:
+    - host: buildtospec.pro
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: compliance-api
+                port:
+                  number: 80
+    - host: www.buildtospec.pro
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: compliance-api
+                port:
+                  number: 80
